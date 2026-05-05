@@ -116,27 +116,46 @@ def calcular_pleas_bajas(datos, horas=72):
         if ahora <= datetime.fromisoformat(p["datetime"]) <= limite
     ]
 
-    eventos = []
-    for i in range(1, len(futuros) - 1):
-        anterior = futuros[i - 1]["nivel_referencia"]
-        actual = futuros[i]["nivel_referencia"]
-        siguiente = futuros[i + 1]["nivel_referencia"]
+    if len(futuros) < 3:
+        return []
 
-        if actual >= anterior and actual >= siguiente:
+    # Agrupa tramos consecutivos que se ven con el mismo nivel en pantalla.
+    # Si hay una meseta con dos o más puntos iguales, se usa el primero.
+    grupos = []
+    for i, punto in enumerate(futuros):
+        valor_visible = round(float(punto["nivel_referencia"]), 2)
+        if grupos and grupos[-1]["valor"] == valor_visible:
+            grupos[-1]["fin"] = i
+            continue
+        grupos.append({"valor": valor_visible, "inicio": i, "fin": i})
+
+    eventos = []
+    for gi in range(1, len(grupos) - 1):
+        anterior = grupos[gi - 1]["valor"]
+        actual = grupos[gi]["valor"]
+        siguiente = grupos[gi + 1]["valor"]
+
+        if actual > anterior and actual > siguiente:
             tipo = "Pleamar"
-        elif actual <= anterior and actual <= siguiente:
+        elif actual < anterior and actual < siguiente:
             tipo = "Bajamar"
         else:
             continue
 
-        t = datetime.fromisoformat(futuros[i]["datetime"])
+        # Evita dos pleamares o dos bajamares seguidas si la curva queda plana
+        # o con pequeños empates al redondear.
+        if eventos and eventos[-1]["tipo"] == tipo:
+            continue
+
+        punto = futuros[grupos[gi]["inicio"]]
+        t = datetime.fromisoformat(punto["datetime"])
         eventos.append(
             {
                 "tipo": tipo,
-                "datetime": futuros[i]["datetime"],
+                "datetime": punto["datetime"],
                 "hora": t.strftime("%d/%m %H:%M"),
-                "nivel": round(actual, 2),
-                "galibo": round(futuros[i]["galibo"], 2),
+                "nivel": round(float(punto["nivel_referencia"]), 2),
+                "galibo": round(float(punto["galibo"]), 2),
             }
         )
 
@@ -144,33 +163,68 @@ def calcular_pleas_bajas(datos, horas=72):
 
 
 def cargar_meteo():
-    url = "https://api.open-meteo.com/v1/forecast"
+    temperatura_agua = None
+    hora_agua = None
 
-    params = {
+    # Temperatura del agua: API marina de Open-Meteo.
+    try:
+        marine_params = {
+            "latitude": LAT,
+            "longitude": LON,
+            "hourly": "sea_surface_temperature",
+            "timezone": "Europe/Madrid",
+            "forecast_days": 1,
+        }
+        marine_response = requests.get(
+            "https://marine-api.open-meteo.com/v1/marine",
+            params=marine_params,
+            timeout=10,
+        )
+        marine_response.raise_for_status()
+        marine_data = marine_response.json()
+        hourly = marine_data.get("hourly", {})
+        tiempos = hourly.get("time") or []
+        valores = hourly.get("sea_surface_temperature") or []
+
+        if tiempos and valores:
+            ahora = datetime.now()
+            idx = min(
+                range(len(tiempos)),
+                key=lambda i: abs(datetime.fromisoformat(tiempos[i]) - ahora).total_seconds(),
+            )
+            temperatura_agua = valores[idx]
+            hora_agua = tiempos[idx]
+    except Exception:
+        pass
+
+    presion = None
+    hora_presion = None
+    weather_params = {
         "latitude": LAT,
         "longitude": LON,
-        "current": "temperature_2m,pressure_msl,surface_pressure",
+        "current": "pressure_msl,surface_pressure",
         "timezone": "Europe/Madrid",
     }
 
-    response = requests.get(url, params=params, timeout=10)
-    response.raise_for_status()
-    data = response.json()
+    weather_response = requests.get(
+        "https://api.open-meteo.com/v1/forecast",
+        params=weather_params,
+        timeout=10,
+    )
+    weather_response.raise_for_status()
+    weather_data = weather_response.json()
+    current = weather_data.get("current", {})
 
-    current = data.get("current", {})
-
-    temperatura = current.get("temperature_2m")
-
-    # 🔧 FIX IMPORTANTE
     presion = current.get("pressure_msl")
     if presion is None:
         presion = current.get("surface_pressure")
+    hora_presion = current.get("time")
 
     return {
-        "temperatura": temperatura,
+        "temperatura": temperatura_agua,
         "presion": presion,
-        "hora": current.get("time"),
-        "fuente": "Open-Meteo",
+        "hora": hora_agua or hora_presion,
+        "fuente": "Open-Meteo Marine / Open-Meteo",
     }
 
 
@@ -187,13 +241,11 @@ def index():
 def api_galibo():
     try:
         altura = float(request.args.get("altura", "2.80").replace(",", "."))
-        margen = float(request.args.get("margen", "0.30").replace(",", "."))
+        margen = 0.0
         referencia = request.args.get("referencia", "nivel_medio")
 
         if altura <= 0:
             raise ValueError("La altura del puente debe ser mayor que 0.")
-        if margen < 0:
-            raise ValueError("El margen mínimo no puede ser negativo.")
 
         datos = cargar_datos_portus_real()
 
@@ -216,18 +268,9 @@ def api_galibo():
         galibo_actual = float(actual["galibo"])
         nivel_actual = float(actual["nivel_referencia"])
 
-        if galibo_actual < margen:
-            estado = "ZONA ROJA"
-            estado_clase = "roja"
-            mensaje = "No pasar / gálibo insuficiente"
-        elif galibo_actual < margen + 0.50:
-            estado = "ZONA AMARILLA"
-            estado_clase = "amarilla"
-            mensaje = "Precaución / paso justo"
-        else:
-            estado = "ZONA VERDE"
-            estado_clase = "verde"
-            mensaje = "Gálibo cómodo"
+        estado = "CÁLCULO ACTUALIZADO"
+        estado_clase = ""
+        mensaje = "Datos reales cargados"
 
         try:
             meteo = cargar_meteo()
@@ -275,7 +318,7 @@ def api_galibo():
                 "logs": [
                     f"Datos reales PORTUS cargados: {len(datos)} puntos.",
                     f"Rango temporal: {datos[0]['label']} -> {datos[-1]['label']}",
-                    f"Cálculo actualizado. Referencia={referencia}. Altura puente={altura:.2f} m. Margen={margen:.2f} m.",
+                    f"Cálculo actualizado. Referencia={referencia}. Altura puente={altura:.2f} m.",
                 ],
             }
         )
