@@ -145,19 +145,30 @@ def calcular_pleas_bajas(datos, horas=72):
 
 def cargar_meteo():
     url = "https://api.open-meteo.com/v1/forecast"
+
     params = {
         "latitude": LAT,
         "longitude": LON,
-        "current": "temperature_2m,surface_pressure",
+        "current": "temperature_2m,pressure_msl,surface_pressure",
         "timezone": "Europe/Madrid",
     }
-    response = requests.get(url, params=params, timeout=15)
+
+    response = requests.get(url, params=params, timeout=10)
     response.raise_for_status()
     data = response.json()
+
     current = data.get("current", {})
+
+    temperatura = current.get("temperature_2m")
+
+    # 🔧 FIX IMPORTANTE
+    presion = current.get("pressure_msl")
+    if presion is None:
+        presion = current.get("surface_pressure")
+
     return {
-        "temperatura": current.get("temperature_2m"),
-        "presion": current.get("surface_pressure"),
+        "temperatura": temperatura,
+        "presion": presion,
         "hora": current.get("time"),
         "fuente": "Open-Meteo",
     }
