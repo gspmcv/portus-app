@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }}</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body { margin: 0; font-family: Arial, sans-serif; background: #0f172a; color: #e5e7eb; }
+    .container { max-width: 1180px; margin: 0 auto; padding: 22px; }
+    .header { display: flex; align-items: center; gap: 18px; margin-bottom: 20px; }
+    .logo { width: 82px; height: 82px; object-fit: contain; border-radius: 14px; background: white; padding: 6px; }
+    h1 { margin: 0; font-size: 28px; }
+    h2 { margin-top: 0; }
+    .subtitle { margin-top: 6px; color: #94a3b8; }
+    .panel { background: #111827; border: 1px solid #334155; border-radius: 16px; padding: 18px; margin-bottom: 18px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+    label { display: block; margin-bottom: 6px; color: #cbd5e1; font-size: 14px; }
+    input, select, button { width: 100%; padding: 11px; border-radius: 10px; border: 1px solid #475569; font-size: 15px; box-sizing: border-box; }
+    button { background: #2563eb; color: white; font-weight: bold; cursor: pointer; }
+    button:hover { background: #1d4ed8; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin-top: 14px; }
+    .card { background: #020617; border: 1px solid #334155; border-radius: 14px; padding: 16px; }
+    .card .label { color: #94a3b8; font-size: 13px; margin-bottom: 8px; }
+    .card .value { font-size: 25px; font-weight: bold; }
+    .estado { font-size: 26px; font-weight: bold; padding: 14px; border-radius: 14px; margin-top: 14px; text-align: center; }
+    .verde { background: #14532d; color: #bbf7d0; }
+    .amarilla { background: #713f12; color: #fef08a; }
+    .roja { background: #7f1d1d; color: #fecaca; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 14px; }
+    th, td { padding: 9px; border-bottom: 1px solid #334155; text-align: left; }
+    th { color: #cbd5e1; background: #020617; position: sticky; top: 0; }
+    .table-wrap { max-height: 430px; overflow: auto; border: 1px solid #334155; border-radius: 14px; }
+    .logs { white-space: pre-wrap; background: #020617; padding: 12px; border-radius: 12px; color: #94a3b8; font-size: 13px; }
+    iframe { width: 100%; height: 430px; border: 0; border-radius: 14px; background: white; }
+    .small { color: #94a3b8; font-size: 13px; }
+    .chart-wrap { background: #020617; border: 1px solid #334155; border-radius: 14px; padding: 12px; }
+    canvas { max-height: 360px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <img class="logo" src="{{ url_for('static', filename='MCVALNERALOGO2.jpg') }}" alt="MCVALNERA" onerror="this.style.display='none'">
+      <div>
+        <h1>GÁLIBO OPERATIVO - DÁRSENA DE CAN BARBERÀ</h1>
+        <div class="subtitle">Datos reales PORTUS Palma 3851 | Nivel total = SeaLevel | Componentes = SeaSea + Residual</div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Parámetros de cálculo</h2>
+      <div class="grid">
+        <div>
+          <label>Altura fija puente / intradós (m)</label>
+          <input id="altura" value="2.80">
+        </div>
+        <div>
+          <label>Margen mínimo operativo (m)</label>
+          <input id="margen" value="0.30">
+        </div>
+        <div>
+          <label>Referencia nivel mar</label>
+          <select id="referencia">
+            <option value="nivel_medio">Nivel Medio Local</option>
+            <option value="cero_puerto">Cero del Puerto</option>
+          </select>
+        </div>
+        <div>
+          <label>&nbsp;</label>
+          <button onclick="cargarDatos()">Actualizar cálculo</button>
+        </div>
+      </div>
+
+      <div id="estado" class="estado">Estado: pendiente</div>
+
+      <div class="cards">
+        <div class="card"><div class="label">Hora actual</div><div class="value" id="horaLocal">--:--:--</div><div class="small" id="horaServidor">Servidor: pendiente</div></div>
+        <div class="card"><div class="label">Gálibo actual</div><div class="value" id="galiboActual">-- m</div></div>
+        <div class="card"><div class="label">Nivel del mar</div><div class="value" id="nivelActual">-- m</div></div>
+        <div class="card"><div class="label">Temperatura</div><div class="value" id="temperatura">-- ºC</div></div>
+        <div class="card"><div class="label">Presión atmosférica</div><div class="value" id="presion">-- hPa</div></div>
+      </div>
+      <p id="resumen" class="small">Resumen pendiente.</p>
+    </div>
+
+    <div class="panel">
+      <h2>Gráfica de gálibo y nivel del mar</h2>
+      <div class="chart-wrap"><canvas id="grafica"></canvas></div>
+    </div>
+
+    <div class="panel">
+      <h2>Pleamares y bajamares - próximos 3 días</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Tipo</th><th>Fecha / hora</th><th>Nivel mar</th><th>Gálibo</th></tr></thead>
+          <tbody id="tablaMareas"><tr><td colspan="4">Pendiente de cargar.</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Nivel del mar en tabla</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Fecha / hora</th><th>Nivel mar</th><th>Marea astronómica</th><th>Residual</th><th>Gálibo</th></tr></thead>
+          <tbody id="tablaNivel"><tr><td colspan="5">Pendiente de cargar.</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Registro</h2>
+      <div id="logs" class="logs">Preparado.</div>
+    </div>
+
+    <div class="panel">
+      <h2>Widget oficial PORTUS - Nivel del mar</h2>
+      <iframe src="{{ portus_widget_url }}"></iframe>
+    </div>
+  </div>
+
+  <script>
+    let grafica = null;
+
+    function actualizarHoraLocal() {
+      const ahora = new Date();
+      document.getElementById("horaLocal").textContent = ahora.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    }
+    setInterval(actualizarHoraLocal, 1000);
+    actualizarHoraLocal();
+
+    function formatoNumero(valor, decimales = 2) {
+      if (valor === null || valor === undefined || Number.isNaN(Number(valor))) return "--";
+      return Number(valor).toFixed(decimales);
+    }
+
+    async function cargarDatos() {
+      const altura = document.getElementById("altura").value;
+      const margen = document.getElementById("margen").value;
+      const referencia = document.getElementById("referencia").value;
+      const url = `/api/galibo?altura=${encodeURIComponent(altura)}&margen=${encodeURIComponent(margen)}&referencia=${encodeURIComponent(referencia)}`;
+
+      document.getElementById("estado").textContent = "Cargando datos reales...";
+      document.getElementById("estado").className = "estado";
+
+      try {
+        const response = await fetch(url);
+        const data = await response.json();
+        if (!data.ok) throw new Error(data.error || "Error desconocido");
+
+        const estado = document.getElementById("estado");
+        estado.textContent = `${data.estado} - ${data.mensaje}`;
+        estado.className = `estado ${data.estado_clase}`;
+
+        document.getElementById("galiboActual").textContent = `${formatoNumero(data.galibo_actual)} m`;
+        document.getElementById("nivelActual").textContent = `${formatoNumero(data.nivel_actual)} m`;
+        document.getElementById("horaServidor").textContent = `Servidor: ${data.hora_actual}`;
+        document.getElementById("temperatura").textContent = data.meteo && data.meteo.temperatura !== null ? `${formatoNumero(data.meteo.temperatura, 1)} ºC` : "-- ºC";
+        document.getElementById("presion").textContent = data.meteo && data.meteo.presion !== null ? `${formatoNumero(data.meteo.presion, 0)} hPa` : "-- hPa";
+        document.getElementById("resumen").textContent = `Fuente: ${data.fuente}. Referencia: ${data.referencia}. Ventana: ${data.ventana_inicio} → ${data.ventana_fin}.`;
+
+        pintarGrafica(data.datos || []);
+        pintarTablaMareas(data.pleas_bajas || []);
+        pintarTablaNivel(data.tabla_nivel || []);
+        document.getElementById("logs").textContent = (data.logs || []).join("\n");
+      } catch (error) {
+        document.getElementById("estado").textContent = "ERROR";
+        document.getElementById("estado").className = "estado roja";
+        document.getElementById("logs").textContent = error.message;
+      }
+    }
+
+    function pintarGrafica(datos) {
+      const ctx = document.getElementById("grafica");
+      const ultimos = datos.slice(-96);
+      const labels = ultimos.map(p => p.short_label);
+      const galibo = ultimos.map(p => p.galibo);
+      const nivel = ultimos.map(p => p.nivel_referencia);
+
+      if (grafica) grafica.destroy();
+      grafica = new Chart(ctx, {
+        type: "line",
+        data: {
+          labels,
+          datasets: [
+            { label: "Gálibo (m)", data: galibo, tension: 0.25 },
+            { label: "Nivel mar (m)", data: nivel, tension: 0.25 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: { y: { ticks: { color: "#e5e7eb" }, grid: { color: "#334155" } }, x: { ticks: { color: "#e5e7eb", maxTicksLimit: 12 }, grid: { color: "#334155" } } },
+          plugins: { legend: { labels: { color: "#e5e7eb" } } }
+        }
+      });
+    }
+
+    function pintarTablaMareas(eventos) {
+      const tbody = document.getElementById("tablaMareas");
+      tbody.innerHTML = "";
+      if (!eventos.length) {
+        tbody.innerHTML = `<tr><td colspan="4">No hay eventos suficientes en la previsión.</td></tr>`;
+        return;
+      }
+      for (const e of eventos) {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `<td>${e.tipo}</td><td>${e.hora}</td><td>${formatoNumero(e.nivel)} m</td><td>${formatoNumero(e.galibo)} m</td>`;
+        tbody.appendChild(tr);
+      }
+    }
+
+    function pintarTablaNivel(filas) {
+      const tbody = document.getElementById("tablaNivel");
+      tbody.innerHTML = "";
+      if (!filas.length) {
+        tbody.innerHTML = `<tr><td colspan="5">No hay datos disponibles.</td></tr>`;
+        return;
+      }
+      for (const f of filas) {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `<td>${f.hora}</td><td>${formatoNumero(f.nivel_mar)} m</td><td>${formatoNumero(f.marea_astronomica)} m</td><td>${formatoNumero(f.residual)} m</td><td>${formatoNumero(f.galibo)} m</td>`;
+        tbody.appendChild(tr);
+      }
+    }
+
+    cargarDatos();
+  </script>
+</body>
+</html>

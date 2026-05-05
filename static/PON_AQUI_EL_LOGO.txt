@@ -1,0 +1,2 @@
+Mete aquí tu logo con este nombre exacto: MCVALNERALOGO2.jpg
+Ruta final: static/MCVALNERALOGO2.jpg
