@@ -56,10 +56,6 @@
           <input id="altura" value="2.80">
         </div>
         <div>
-          <label>Margen mínimo operativo (m)</label>
-          <input id="margen" value="0.30">
-        </div>
-        <div>
           <label>Referencia nivel mar</label>
           <select id="referencia">
             <option value="nivel_medio">Nivel Medio Local</option>
@@ -78,7 +74,7 @@
         <div class="card"><div class="label">Hora actual</div><div class="value" id="horaLocal">--:--:--</div><div class="small" id="horaServidor">Servidor: pendiente</div></div>
         <div class="card"><div class="label">Gálibo actual</div><div class="value" id="galiboActual">-- m</div></div>
         <div class="card"><div class="label">Nivel del mar</div><div class="value" id="nivelActual">-- m</div></div>
-        <div class="card"><div class="label">Temperatura</div><div class="value" id="temperatura">-- ºC</div></div>
+        <div class="card"><div class="label">Temperatura agua</div><div class="value" id="temperatura">-- ºC</div></div>
         <div class="card"><div class="label">Presión atmosférica</div><div class="value" id="presion">-- hPa</div></div>
       </div>
       <p id="resumen" class="small">Resumen pendiente.</p>
@@ -137,9 +133,8 @@
 
     async function cargarDatos() {
       const altura = document.getElementById("altura").value;
-      const margen = document.getElementById("margen").value;
       const referencia = document.getElementById("referencia").value;
-      const url = `/api/galibo?altura=${encodeURIComponent(altura)}&margen=${encodeURIComponent(margen)}&referencia=${encodeURIComponent(referencia)}`;
+      const url = `/api/galibo?altura=${encodeURIComponent(altura)}&referencia=${encodeURIComponent(referencia)}`;
 
       document.getElementById("estado").textContent = "Cargando datos reales...";
       document.getElementById("estado").className = "estado";
@@ -151,7 +146,7 @@
 
         const estado = document.getElementById("estado");
         estado.textContent = `${data.estado} - ${data.mensaje}`;
-        estado.className = `estado ${data.estado_clase}`;
+        estado.className = data.estado_clase ? `estado ${data.estado_clase}` : "estado";
 
         document.getElementById("galiboActual").textContent = `${formatoNumero(data.galibo_actual)} m`;
         document.getElementById("nivelActual").textContent = `${formatoNumero(data.nivel_actual)} m`;
